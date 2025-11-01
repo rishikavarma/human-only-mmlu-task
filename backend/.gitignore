@@ -1,0 +1,5 @@
+node_modules/
+.env
+mmlu_tasks.db
+*.log
+.DS_Store

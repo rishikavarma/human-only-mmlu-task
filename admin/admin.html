@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MMLU Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: #f5f7fa;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #2d3748;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #718096;
+            margin-bottom: 30px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            color: #2d3748;
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .section {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .section-title {
+            font-size: 20px;
+            color: #2d3748;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        th {
+            background: #f7fafc;
+            font-weight: 600;
+            color: #4a5568;
+        }
+
+        tr:hover {
+            background: #f7fafc;
+        }
+
+        .button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.3s ease;
+        }
+
+        .button:hover {
+            background: #5568d3;
+        }
+
+        .code-verify {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .code-input {
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+
+        .verify-result {
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .verify-result.valid {
+            background: #c6f6d5;
+            color: #22543d;
+            display: block;
+        }
+
+        .verify-result.invalid {
+            background: #fed7d7;
+            color: #c53030;
+            display: block;
+        }
+
+        .badge {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .badge-success {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .badge-warning {
+            background: #feebc8;
+            color: #7c2d12;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #718096;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>MMLU Task Admin Dashboard</h1>
+        <p class="subtitle">Monitor worker progress and verify survey codes</p>
+
+        <div class="stats-grid" id="stats">
+            <div class="stat-card">
+                <div class="stat-label">Total Workers</div>
+                <div class="stat-value" id="totalWorkers">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Completed Tasks</div>
+                <div class="stat-value" id="completedTasks">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Responses</div>
+                <div class="stat-value" id="totalResponses">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Average Accuracy</div>
+                <div class="stat-value" id="avgAccuracy">-</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">Verify Survey Code</h2>
+            <div class="code-verify">
+                <input 
+                    type="text" 
+                    id="codeInput" 
+                    class="code-input" 
+                    placeholder="Enter survey code (e.g., ABC12345)"
+                    maxlength="8"
+                >
+                <button class="button" onclick="verifyCode()">Verify</button>
+            </div>
+            <div id="verifyResult" class="verify-result"></div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">Worker Statistics</h2>
+            <button class="button" onclick="exportData()">Export CSV</button>
+            <div id="workerStats" class="loading">Loading...</div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3001'; // Change to your deployed URL
+
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_URL}/api/admin/stats`);
+                const data = await response.json();
+                
+                const stats = data.stats || [];
+                const totalWorkers = stats.length;
+                const completedTasks = stats.filter(s => s.completed).length;
+                const totalResponses = stats.reduce((sum, s) => sum + (s.total_questions || 0), 0);
+                const avgAccuracy = stats.length > 0 
+                    ? (stats.reduce((sum, s) => sum + ((s.correct_answers || 0) / (s.total_questions || 1) * 100), 0) / stats.length).toFixed(1)
+                    : 0;
+
+                document.getElementById('totalWorkers').textContent = totalWorkers;
+                document.getElementById('completedTasks').textContent = completedTasks;
+                document.getElementById('totalResponses').textContent = totalResponses;
+                document.getElementById('avgAccuracy').textContent = avgAccuracy + '%';
+
+                displayWorkerTable(stats);
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+                document.getElementById('workerStats').innerHTML = '<p style="color: red;">Failed to load data</p>';
+            }
+        }
+
+        function displayWorkerTable(stats) {
+            if (stats.length === 0) {
+                document.getElementById('workerStats').innerHTML = '<p>No workers yet</p>';
+                return;
+            }
+
+            let html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Worker ID</th>
+                            <th>Survey Code</th>
+                            <th>Questions</th>
+                            <th>Correct</th>
+                            <th>Accuracy</th>
+                            <th>Avg Time (s)</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            stats.forEach(worker => {
+                const accuracy = worker.total_questions > 0 
+                    ? ((worker.correct_answers / worker.total_questions) * 100).toFixed(1)
+                    : 'N/A';
+                const avgTime = worker.avg_time ? Math.round(worker.avg_time) : 'N/A';
+                const status = worker.completed 
+                    ? '<span class="badge badge-success">Completed</span>'
+                    : '<span class="badge badge-warning">In Progress</span>';
+                const createdDate = new Date(worker.created_at).toLocaleString();
+
+                html += `
+                    <tr>
+                        <td>${worker.worker_id.substring(0, 8)}...</td>
+                        <td><strong>${worker.survey_code || 'N/A'}</strong></td>
+                        <td>${worker.total_questions || 0}</td>
+                        <td>${worker.correct_answers || 0}</td>
+                        <td>${accuracy}${accuracy !== 'N/A' ? '%' : ''}</td>
+                        <td>${avgTime}</td>
+                        <td>${status}</td>
+                        <td>${createdDate}</td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table>';
+            document.getElementById('workerStats').innerHTML = html;
+        }
+
+        async function verifyCode() {
+            const code = document.getElementById('codeInput').value.trim().toUpperCase();
+            const resultDiv = document.getElementById('verifyResult');
+
+            if (!code) {
+                resultDiv.className = 'verify-result invalid';
+                resultDiv.textContent = 'Please enter a code';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/api/verify-code/${code}`);
+                const data = await response.json();
+
+                if (data.valid) {
+                    resultDiv.className = 'verify-result valid';
+                    resultDiv.textContent = data.completed 
+                        ? `✓ Valid code - Task completed`
+                        : `⚠ Valid code - Task not yet completed`;
+                } else {
+                    resultDiv.className = 'verify-result invalid';
+                    resultDiv.textContent = '✗ Invalid code';
+                }
+            } catch (error) {
+                resultDiv.className = 'verify-result invalid';
+                resultDiv.textContent = 'Error verifying code';
+                console.error(error);
+            }
+        }
+
+        async function exportData() {
+            window.open(`${API_URL}/api/admin/export`, '_blank');
+        }
+
+        // Load stats on page load
+        loadStats();
+
+        // Refresh stats every 30 seconds
+        setInterval(loadStats, 30000);
+    </script>
+</body>
+</html>
